@@ -45,18 +45,16 @@ export function Onboarding() {
   async function finish() {
     setSubmitting(true);
     try {
-      const meta = countryMeta(country);
+      // Send undefined (not "") when nothing selected so the optional schema accepts it.
+      // This lets "Skip for now" work from any step — even with no country chosen.
       const updated = await api.post<AuthUser>("/api/v1/onboarding", {
-        country,
-        language,
-        currency: meta.currency,
-        timezone: meta.timezone,
-        locale: meta.locale,
+        country: country || undefined,
+        language: language || undefined,
       });
-      // also persist response preference
-      const withPrefs = await api.patch<AuthUser>("/api/v1/preferences", {
-        responsePreference,
-      }).catch(() => updated);
+      // also persist response preference (non-blocking)
+      const withPrefs = await api
+        .patch<AuthUser>("/api/v1/preferences", { responsePreference })
+        .catch(() => updated);
       setUser(withPrefs);
       toast.success("You're all set. Welcome to MILELE AI.");
       router.refresh();

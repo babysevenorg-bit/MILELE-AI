@@ -25,8 +25,8 @@ export const loginSchema = z.object({
 });
 
 export const onboardingSchema = z.object({
-  country: z.string().min(2).max(2),
-  language: z.string().min(2).max(10),
+  country: z.string().min(2).max(2).optional(),
+  language: z.string().min(2).max(10).optional(),
   currency: z.string().optional(),
   timezone: z.string().optional(),
   locale: z.string().optional(),

@@ -11,13 +11,20 @@ export async function POST(req: NextRequest) {
     const ctx = await requireUser();
     const body = await req.json().catch(() => ({}));
     const parsed = onboardingSchema.parse(body);
-    const meta = countryMeta(parsed.country);
+    // Skip is allowed: country/language optional. Use a default region for meta only.
+    const country = parsed.country || null;
+    const meta = country ? countryMeta(country) : {
+      currency: "USD",
+      locale: "en-US",
+      timezone: "UTC",
+      suggestedLanguages: ["en"],
+    };
 
     await db.userProfile.upsert({
       where: { userId: ctx.user.id },
       update: {
-        country: parsed.country,
-        language: parsed.language,
+        country,
+        language: parsed.language || null,
         currency: parsed.currency || meta.currency,
         timezone: parsed.timezone || meta.timezone,
         locale: parsed.locale || meta.locale,
@@ -25,8 +32,8 @@ export async function POST(req: NextRequest) {
       },
       create: {
         userId: ctx.user.id,
-        country: parsed.country,
-        language: parsed.language,
+        country,
+        language: parsed.language || null,
         currency: parsed.currency || meta.currency,
         timezone: parsed.timezone || meta.timezone,
         locale: parsed.locale || meta.locale,
