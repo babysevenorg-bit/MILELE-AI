@@ -1,13 +1,14 @@
 // MILELE AI — Database Schema
-// Portable relational schema. Currently backed by SQLite in this sandbox;
-// the same schema maps cleanly to Neon PostgreSQL by changing the datasource.
+// Backed by Neon PostgreSQL. Set DATABASE_URL to your Neon connection string
+// (pooled: ...neon.tech/milele?sslmode=require). The schema is fully relational
+// and portable.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
