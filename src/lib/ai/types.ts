@@ -64,10 +64,32 @@ export interface AiProvider {
   available: boolean;
   unavailableReason?: string;
   listModels(): ModelDescriptor[];
-  generate(req: ChatRequest): Promise<ChatResult>;
+  /** Resolve the API key (DB credential → env fallback). */
+  resolveKey(): Promise<string | null>;
+  generate(req: ChatRequest, apiKey: string): Promise<ChatResult>;
   /** Stream deltas. Yields text chunks; finally returns ChatMeta. */
-  stream(req: ChatRequest): AsyncGenerator<string, ChatMeta, unknown>;
+  stream(req: ChatRequest, apiKey: string): AsyncGenerator<string, ChatMeta, unknown>;
+  /** Minimal authenticated test request. Never uses mock results. */
+  testConnection(opts: {
+    model: string;
+    apiKey: string;
+    signal?: AbortSignal;
+  }): Promise<ProviderTestOutput>;
 }
+
+export type ProviderTestOutput = {
+  ok: boolean;
+  httpStatus?: number;
+  latencyMs: number;
+  errorCategory?:
+    | "invalid_credentials"
+    | "rate_limited"
+    | "timeout"
+    | "network"
+    | "model_unavailable"
+    | "unknown";
+  errorMessage?: string; // safe, redacted
+};
 
 export class ProviderError extends Error {
   kind:

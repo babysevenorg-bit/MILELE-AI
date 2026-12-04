@@ -5,6 +5,7 @@ import type {
   ChatRequest,
   ChatResult,
   ModelDescriptor,
+  ProviderTestOutput,
 } from "@/lib/ai/types";
 import { ProviderError } from "@/lib/ai/types";
 
@@ -148,7 +149,33 @@ export class MileleCloudProvider implements AiProvider {
     return MODELS;
   }
 
-  async generate(req: ChatRequest): Promise<ChatResult> {
+  /** MILELE Cloud uses the SDK config, no per-request key. */
+  resolveKey() {
+    return Promise.resolve("__sdk_managed__" as unknown as string);
+  }
+
+  async testConnection(): Promise<ProviderTestOutput> {
+    const start = Date.now();
+    try {
+      const sdk = await getSdk();
+      const res: any = await sdk.chat.completions.create({
+        messages: [{ role: "user", content: "ping" }],
+        thinking: { type: "disabled" },
+      });
+      const latencyMs = Date.now() - start;
+      const ok = Boolean(res?.choices?.[0]?.message?.content !== undefined);
+      return { ok, httpStatus: 200, latencyMs };
+    } catch (e: any) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        errorCategory: "unknown",
+        errorMessage: e?.message || "Cloud runtime unavailable",
+      };
+    }
+  }
+
+  async generate(req: ChatRequest, _apiKey?: string): Promise<ChatResult> {
     const sdk = await getSdk();
     const modelKey = req.model || "milele-flash";
     try {
@@ -177,7 +204,7 @@ export class MileleCloudProvider implements AiProvider {
     }
   }
 
-  async *stream(req: ChatRequest): AsyncGenerator<string, ChatMeta, unknown> {
+  async *stream(req: ChatRequest, _apiKey?: string): AsyncGenerator<string, ChatMeta, unknown> {
     const sdk = await getSdk();
     const modelKey = req.model || "milele-flash";
     const thinking =

@@ -23,7 +23,7 @@ model User {
   name          String?
   passwordHash  String?
   emailVerified DateTime?
-  role          String    @default("user") // "user" | "admin"
+  role          String    @default("user") // "user" | "admin" | "super_admin"
   image         String?
   status        String    @default("active") // "active" | "suspended" | "deleted"
   createdAt     DateTime  @default(now())
@@ -39,6 +39,8 @@ model User {
   notifications Notification[]
   devices       DeviceRegistration[]
   syncMeta      SyncMetadata[]
+  auditLogs     AuditLog[]
+  adminMfa      AdminMfa?
 }
 
 /// OAuth / mobile-linked accounts (extensible for provider sign-in + RN clients)
@@ -257,4 +259,130 @@ model SyncMetadata {
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Administrative Console — providers, credentials, models, audit, settings
+// ---------------------------------------------------------------------------
+
+/// Admin-managed provider configuration (metadata + runtime behavior).
+/// Credentials live in ProviderCredential (encrypted). AiProvider (catalog)
+/// stays as the static discovery source; this table holds admin overrides.
+model ProviderConfig {
+  id           String   @id @default(cuid())
+  key          String   @unique // "milele-cloud" | "nvidia" | "openrouter" | "anthropic" | "openai" | "gemini"
+  name         String
+  description  String?
+  enabled      Boolean  @default(false)
+  priority     Int      @default(100) // lower = higher priority
+  isDefault    Boolean  @default(false)
+  timeoutMs    Int      @default(30000)
+  rateLimitRpm Int?     // requests per minute cap (provider-side, informational)
+  config       String?  // JSON: non-secret runtime config (base URL, etc.)
+  source       String   @default("database") // "database" | "environment"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  credentials ProviderCredential[]
+  models      CloudModelConfig[]
+  testResults ProviderTestResult[]
+}
+
+/// Encrypted provider API credentials. AES-256-GCM. Never returned decrypted.
+model ProviderCredential {
+  id             String   @id @default(cuid())
+  providerKey    String
+  label          String   @default("default")
+  encryptedKey   String   // base64 ciphertext
+  iv             String   // base64 IV
+  tag            String   // base64 auth tag
+  status         String   @default("active") // "active" | "rotated" | "revoked"
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  provider ProviderConfig @relation(fields: [providerKey], references: [key], onDelete: Cascade)
+
+  @@index([providerKey, status])
+}
+
+/// Admin-managed cloud model configuration (separate from device models).
+model CloudModelConfig {
+  id            String   @id @default(cuid())
+  providerKey   String
+  modelKey      String   @unique // provider-scoped model id
+  displayName   String
+  description   String?
+  enabled       Boolean  @default(false)
+  isDefault     Boolean  @default(false)
+  capabilities  String?  // JSON array
+  contextWindow Int?
+  sortPriority  Int      @default(100)
+  pricing       String?  // JSON: { inputPer1k, outputPer1k, currency }
+  testedAt      DateTime?
+  testStatus    String   @default("untested") // "untested" | "pass" | "fail"
+  availability  String   @default("cloud")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  provider    ProviderConfig      @relation(fields: [providerKey], references: [key], onDelete: Cascade)
+
+  @@index([providerKey])
+}
+
+/// Results of admin-initiated provider/model connection tests.
+model ProviderTestResult {
+  id             String   @id @default(cuid())
+  providerKey    String
+  modelKey       String?
+  status         String   // "pass" | "fail"
+  httpStatus     Int?
+  latencyMs      Int?
+  errorCategory  String?  // "invalid_credentials" | "rate_limited" | "timeout" | "network" | "model_unavailable" | "unknown"
+  errorMessage   String?  // safe, redacted
+  createdAt      DateTime @default(now())
+
+  provider ProviderConfig @relation(fields: [providerKey], references: [key], onDelete: Cascade)
+
+  @@index([providerKey])
+  @@index([createdAt])
+}
+
+/// Immutable-style administrative audit trail.
+model AuditLog {
+  id             String   @id @default(cuid())
+  actorUserId    String?
+  action         String   // "admin.login" | "provider.create" | "credential.rotate" | "user.suspend" ...
+  resourceType   String?
+  resourceId     String?
+  success        Boolean  @default(true)
+  metadata       String?  // JSON, non-sensitive only
+  ip             String?
+  userAgent      String?
+  correlationId  String?
+  createdAt      DateTime @default(now())
+
+  user User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+/// Admin TOTP/MFA enrollment (secret encrypted at rest).
+model AdminMfa {
+  userId        String   @id
+  encryptedKey  String   // base64 ciphertext (TOTP secret)
+  iv            String   // base64 IV
+  tag           String   // base64 auth tag
+  enabled       Boolean  @default(true)
+  enrolledAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Admin-managed system settings (key/value).
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

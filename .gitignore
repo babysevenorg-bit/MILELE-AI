@@ -57,4 +57,4 @@ server.log
 # Local database (Neon PostgreSQL is used in all environments)
 /db/
 *.db
-*.db-journal
+*.db-journaltool-results/

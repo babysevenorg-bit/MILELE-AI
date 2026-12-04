@@ -219,11 +219,20 @@ export async function POST(req: NextRequest) {
       try {
         send({ type: "meta", conversationId, provider: provider.key, model: modelKey });
 
-        const gen = provider.stream({
-          messages: contextMessages,
-          model: modelKey,
-          systemPrompt: systemPrompt(responsePreference),
-        });
+        // Resolve credential (DB credential → env fallback). MILELE Cloud needs none.
+        const apiKey = await provider.resolveKey();
+        if (!apiKey && provider.key !== "milele-cloud") {
+          throw new Error("Provider credentials are not configured.");
+        }
+
+        const gen = provider.stream(
+          {
+            messages: contextMessages,
+            model: modelKey,
+            systemPrompt: systemPrompt(responsePreference),
+          },
+          apiKey || ""
+        );
 
         let result = await gen.next();
         while (!result.done) {
