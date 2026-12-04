@@ -1,0 +1,258 @@
+// MILELE AI — Database Schema
+// Portable relational schema. Currently backed by SQLite in this sandbox;
+// the same schema maps cleanly to Neon PostgreSQL by changing the datasource.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & Authentication
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String?
+  emailVerified DateTime?
+  role          String    @default("user") // "user" | "admin"
+  image         String?
+  status        String    @default("active") // "active" | "suspended" | "deleted"
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile       UserProfile?
+  preferences   UserPreferences?
+  accounts      Account[]
+  sessions      Session[]
+  conversations Conversation[]
+  messages      Message[]
+  usageRecords  UsageRecord[]
+  notifications Notification[]
+  devices       DeviceRegistration[]
+  syncMeta      SyncMetadata[]
+}
+
+/// OAuth / mobile-linked accounts (extensible for provider sign-in + RN clients)
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String // "credentials" | "google" | "apple" | "milele-mobile"
+  providerAccountId String
+  refreshToken      String?
+  accessToken       String?
+  expiresAt         DateTime?
+  metadata          String? // JSON blob
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Server-side sessions. The token is stored hashed. Serves web (cookie) + mobile (Bearer).
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  userAgent  String?
+  ip         String?
+  platform   String? // "web" | "android" | "ios"
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserProfile {
+  userId     String   @id
+  displayName String?
+  bio        String?
+  country    String?  // ISO 3166-1 alpha-2
+  language   String?  // BCP 47 tag
+  currency   String?
+  timezone   String?
+  locale     String?
+  onboarded  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPreferences {
+  userId                String   @id
+  theme                 String   @default("system") // "light" | "dark" | "system"
+  defaultProvider       String?
+  defaultModel          String?
+  responsePreference    String   @default("balanced") // "concise" | "balanced" | "detailed"
+  accessibility         String?  // JSON blob (reducedMotion, fontScale, highContrast...)
+  conversationStorage   String   @default("enabled")
+  accountPrivacy        String   @default("private")
+  emailNotifications    Boolean  @default(true)
+  productNotifications  Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// AI Conversations
+// ---------------------------------------------------------------------------
+
+model Conversation {
+  id         String    @id @default(cuid())
+  userId     String
+  title      String    @default("New conversation")
+  providerId String?
+  modelId    String?
+  pinned     Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+  syncMeta SyncMetadata?
+
+  @@index([userId])
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  role           String // "user" | "assistant" | "system"
+  content        String
+  provider       String? // e.g. "milele-cloud" | "nvidia" | "openrouter"
+  model          String?
+  executionSource String? // "cloud" | "on-device"
+  inputTokens    Int?
+  outputTokens   Int?
+  status         String   @default("completed") // "pending" | "streaming" | "completed" | "error"
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// AI Providers & Models (catalog is data-driven, not hardcoded in UI)
+// ---------------------------------------------------------------------------
+
+model AiProvider {
+  id          String   @id @default(cuid())
+  key         String   @unique // "milele-cloud" | "nvidia" | "openrouter" | "openai" | "gemini"
+  name        String
+  description String?
+  available   Boolean  @default(true)
+  config      String?  // JSON blob (non-secret runtime config; secrets live in env)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  models AiModel[]
+}
+
+model AiModel {
+  id            String   @id @default(cuid())
+  providerId    String
+  key           String   @unique // provider-scoped model key
+  name          String
+  description   String?
+  contextWindow Int?
+  modalities    String?  // JSON array: ["text","vision","audio"]
+  capabilities  String?  // JSON object
+  availability  String   @default("cloud") // "cloud" | "downloadable" | "both"
+  platformSupport String? // JSON: { web:true, android:true, ios:true }
+  freeTier      Boolean  @default(false)
+  useCases      String?  // JSON array of strings
+  sortIndex     Int      @default(0)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  provider AiProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId])
+}
+
+// ---------------------------------------------------------------------------
+// Usage, Notifications, Devices, Sync
+// ---------------------------------------------------------------------------
+
+model UsageRecord {
+  id           String   @id @default(cuid())
+  userId       String
+  provider     String
+  model        String?
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  status       String   @default("completed")
+  costEstimate Float?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String?
+  type      String   @default("info") // "info" | "success" | "warning" | "system"
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model DeviceRegistration {
+  id        String   @id @default(cuid())
+  userId    String
+  platform  String // "android" | "ios" | "web"
+  deviceId  String
+  name      String?
+  lastSeenAt DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@index([userId])
+}
+
+model SyncMetadata {
+  id             String   @id @default(cuid())
+  userId         String
+  conversationId String   @unique
+  deviceSyncState String? // JSON: per-device sync state
+  lastSyncedAt   DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
