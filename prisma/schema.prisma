@@ -41,6 +41,7 @@ model User {
   syncMeta      SyncMetadata[]
   auditLogs     AuditLog[]
   adminMfa      AdminMfa?
+  modelDownloads ModelDownload[]
 }
 
 /// OAuth / mobile-linked accounts (extensible for provider sign-in + RN clients)
@@ -421,4 +422,21 @@ model DiscoveredModel {
   @@index([source])
   @@index([lastSeenAt])
   @@index([featured])
+}
+
+/// Tracks model download initiations by users (HF files + Ollama pulls).
+model ModelDownload {
+  id          String   @id @default(cuid())
+  userId      String
+  source      String   // "huggingface" | "ollama"
+  externalId  String   // repo_id or model name
+  fileName    String   // file path (HF) or tag (Ollama)
+  fileSize    BigInt?
+  status      String   @default("initiated") // "initiated" | "completed" | "failed"
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([source, externalId])
 }

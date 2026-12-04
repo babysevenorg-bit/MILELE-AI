@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { getDiscoveryAdapter, listDiscoveryAdapters } from "@/lib/model-discovery/registry";
 import type { DiscoveredModel, ModelDetail, ModelSource, SearchFilters, SearchResult } from "@/lib/model-discovery/types";
-
 /** Search across adapters (fan-out when source=all). Caches results. */
 export async function discoverSearch(filters: SearchFilters): Promise<SearchResult> {
   const sources: ModelSource[] =
@@ -178,4 +177,62 @@ function safeArray(s: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+// ---------------------------------------------------------------------------
+// Downloads — record initiations + resolve direct URLs + history
+// ---------------------------------------------------------------------------
+
+/**
+ * Record a download initiation and return the direct download URL.
+ * HF: resolves to the Hugging Face CDN resolve URL (browser downloads directly).
+ * Ollama: returns null (pulls are local via the Ollama daemon, not a file URL).
+ */
+export async function recordDownload(
+  userId: string,
+  input: { source: ModelSource; externalId: string; fileName: string; fileSize?: number | null }
+): Promise<{ downloadId: string; downloadUrl: string | null }> {
+  const rec = await db.modelDownload.create({
+    data: {
+      userId,
+      source: input.source,
+      externalId: input.externalId,
+      fileName: input.fileName,
+      fileSize: input.fileSize ? BigInt(input.fileSize) : null,
+      status: "initiated",
+    },
+  });
+
+  let downloadUrl: string | null = null;
+  if (input.source === "huggingface") {
+    // HF resolve endpoint serves the actual file (with CDN + redirect).
+    downloadUrl = `https://huggingface.co/${input.externalId}/resolve/main/${input.fileName}`;
+  }
+
+  return { downloadId: rec.id, downloadUrl };
+}
+
+/** Mark a download as completed (best-effort, called when the browser finishes). */
+export async function completeDownload(userId: string, downloadId: string): Promise<void> {
+  await db.modelDownload
+    .updateMany({ where: { id: downloadId, userId }, data: { status: "completed" } })
+    .catch(() => {});
+}
+
+/** A user's download history (newest first). */
+export async function listDownloads(userId: string, limit = 20): Promise<any[]> {
+  const rows = await db.modelDownload.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: Math.min(limit, 100),
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    source: r.source,
+    externalId: r.externalId,
+    fileName: r.fileName,
+    fileSize: r.fileSize ? Number(r.fileSize) : null,
+    status: r.status,
+    createdAt: r.createdAt.toISOString(),
+  }));
 }
