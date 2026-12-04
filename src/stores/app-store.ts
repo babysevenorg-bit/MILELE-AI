@@ -8,6 +8,7 @@ export type ChatView = "landing" | "login" | "signup" | "onboarding" | "app";
 export type AppSection =
   | "dashboard"
   | "chat"
+  | "discover"
   | "models"
   | "profile"
   | "settings"

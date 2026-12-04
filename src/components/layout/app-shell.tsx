@@ -34,6 +34,7 @@ import {
   Menu,
   Plus,
   ChevronRight,
+  Compass,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -41,6 +42,7 @@ import { toast } from "sonner";
 const NAV: { key: AppSection; label: string; icon: React.ElementType }[] = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { key: "chat", label: "Chat", icon: MessageSquare },
+  { key: "discover", label: "Discover", icon: Compass },
   { key: "models", label: "Models", icon: Boxes },
   { key: "usage", label: "Usage", icon: BarChart3 },
   { key: "profile", label: "Profile", icon: UserIcon },

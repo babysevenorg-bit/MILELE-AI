@@ -14,6 +14,7 @@ import { ModelsView } from "@/components/models/models-view";
 import { ProfileView } from "@/components/profile/profile-view";
 import { SettingsView } from "@/components/settings/settings-view";
 import { UsageView } from "@/components/usage/usage-view";
+import { DiscoverView } from "@/components/discover/discover-view";
 import { MileleLogo } from "@/components/milele-logo";
 
 export default function Home() {
@@ -66,6 +67,7 @@ export default function Home() {
     <AppShell>
       {section === "dashboard" && <DashboardView />}
       {section === "chat" && <ChatWorkspace />}
+      {section === "discover" && <DiscoverView />}
       {section === "models" && <ModelsView />}
       {section === "profile" && <ProfileView />}
       {section === "settings" && <SettingsView />}

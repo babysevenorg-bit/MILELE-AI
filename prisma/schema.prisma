@@ -386,3 +386,39 @@ model SystemSetting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+// ---------------------------------------------------------------------------
+// Model Discovery — external repository cache (Hugging Face, Ollama, ...)
+// ---------------------------------------------------------------------------
+
+/// Cache of discovered models from external repositories. Reduces API calls
+/// and powers "recently discovered" + featured sections. Source of truth for
+/// display is always the live adapter response; this is a cache.
+model DiscoveredModel {
+  id            String   @id @default(cuid())
+  source        String   // "huggingface" | "ollama"
+  externalId    String   // repo_id or model name
+  name          String
+  author        String?
+  description   String?
+  capabilities  String?  // JSON array
+  formats       String?  // JSON array
+  parameterSize String?
+  quantization  String?
+  languages     String?  // JSON array
+  downloads     Int?
+  likes         Int?
+  license       String?
+  lastModified  DateTime?
+  tags          String?  // JSON array
+  url           String?
+  detail        String?  // JSON: full detail payload (optional)
+  featured      Boolean  @default(false)
+  lastSeenAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@unique([source, externalId])
+  @@index([source])
+  @@index([lastSeenAt])
+  @@index([featured])
+}
