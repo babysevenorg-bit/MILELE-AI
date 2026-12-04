@@ -11,8 +11,8 @@ export async function POST(req: NextRequest) {
       return err("RATE_LIMITED", "Too many signups. Try again shortly.", 429);
     const body = await req.json().catch(() => ({}));
     const parsed = signupSchema.parse(body);
-    const user = await signup(parsed);
-    return ok(user, 201);
+    const result = await signup(parsed);
+    return ok(result, 201);
   } catch (e) {
     return handleApiError(e);
   }

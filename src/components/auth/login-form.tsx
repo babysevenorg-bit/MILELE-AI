@@ -3,8 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/stores/app-store";
-import { api, ApiError } from "@/lib/api-client";
-import type { AuthUser } from "@/types";
+import { api, ApiError, setAuthToken, type AuthResult } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +25,8 @@ export function LoginForm() {
     setErrors({});
     setLoading(true);
     try {
-      const user = await api.post<AuthUser>("/api/v1/auth/login", { email, password });
+      const { user, token } = await api.post<AuthResult>("/api/v1/auth/login", { email, password });
+      setAuthToken(token);
       setUser(user);
       toast.success(`Welcome back${user.name ? `, ${user.name}` : ""}.`);
       router.refresh();

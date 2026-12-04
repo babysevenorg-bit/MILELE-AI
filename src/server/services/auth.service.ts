@@ -73,7 +73,7 @@ export async function signup(input: {
   name: string;
   email: string;
   password: string;
-}): Promise<AuthUser> {
+}): Promise<{ user: AuthUser; token: string }> {
   const rl = apiRateLimit(input.email.toLowerCase(), "auth");
   if (!rl.ok) throw new AuthError("Too many attempts. Try again shortly.", 429);
 
@@ -99,14 +99,14 @@ export async function signup(input: {
     },
   });
 
-  await createSession(user.id);
-  return shapeAuthUser(user.id);
+  const token = await createSession(user.id);
+  return { user: await shapeAuthUser(user.id), token };
 }
 
 export async function login(input: {
   email: string;
   password: string;
-}): Promise<AuthUser> {
+}): Promise<{ user: AuthUser; token: string }> {
   const rl = apiRateLimit(input.email.toLowerCase(), "auth");
   if (!rl.ok) throw new AuthError("Too many attempts. Try again shortly.", 429);
 
@@ -122,8 +122,8 @@ export async function login(input: {
     throw new AuthError("Invalid email or password.", 401);
   }
 
-  await createSession(user.id);
-  return shapeAuthUser(user.id);
+  const token = await createSession(user.id);
+  return { user: await shapeAuthUser(user.id), token };
 }
 
 export async function logout(currentSessionId?: string): Promise<void> {

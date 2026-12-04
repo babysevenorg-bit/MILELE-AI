@@ -11,8 +11,8 @@ export async function POST(req: NextRequest) {
     const rl = apiRateLimit(parsed.email.toLowerCase(), "auth");
     if (!rl.ok)
       return err("RATE_LIMITED", "Too many login attempts. Try again shortly.", 429);
-    const user = await login(parsed);
-    return ok(user);
+    const result = await login(parsed);
+    return ok(result);
   } catch (e) {
     return handleApiError(e);
   }

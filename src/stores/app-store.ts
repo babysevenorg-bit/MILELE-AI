@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { api } from "@/lib/api-client";
+import { api, clearAuthToken } from "@/lib/api-client";
 import type { AuthUser } from "@/types";
 
 export type ChatView = "landing" | "login" | "signup" | "onboarding" | "app";
@@ -93,6 +93,7 @@ export const useAppStore = create<State & Actions>((set, get) => ({
     } catch {
       /* ignore */
     }
+    clearAuthToken();
     set({ user: null, view: "landing", activeConversationId: null, section: "dashboard" });
   },
 }));

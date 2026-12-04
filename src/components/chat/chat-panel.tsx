@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useAppStore } from "@/stores/app-store";
-import { api } from "@/lib/api-client";
+import { api, authHeaders } from "@/lib/api-client";
 import type { MessageDto, ConversationDto } from "@/types";
 import { ModelSelector } from "./model-selector";
 import { MessageItem } from "./message-item";
@@ -152,7 +152,7 @@ export function ChatPanel({
       const res = await fetch("/api/v1/ai/chat", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({
           conversationId,
           content: payload.content,
