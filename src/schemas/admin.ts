@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 export const bootstrapSchema = z.object({
-  email: z.string().email(),
+  name: z.string().min(1).max(80),
+  email: z.string().email().max(254),
+  password: z.string().min(8).max(128).regex(/[A-Za-z]/).regex(/[0-9]/),
 });
 
 export const adminLoginSchema = z.object({

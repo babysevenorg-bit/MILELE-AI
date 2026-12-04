@@ -26,42 +26,75 @@ function bootstrapAllowlist(): string[] {
   return list;
 }
 
-/** Promote an existing user to super_admin. Env-gated + first-time-only. */
-export async function bootstrapFirstAdmin(email: string): Promise<{ promoted: boolean; userId: string }> {
+/** Create or promote the first administrator. Email allowlist + transaction lock make this one-time. */
+export async function bootstrapFirstAdmin(input: { name: string; email: string; password: string }): Promise<{ userId: string }> {
   const allow = bootstrapAllowlist();
   if (allow.length === 0) {
     throw new Error("Admin bootstrap is not configured (ADMIN_BOOTSTRAP_EMAIL not set).");
   }
-  const normalized = email.trim().toLowerCase();
+  const normalized = input.email.trim().toLowerCase();
   if (!allow.includes(normalized)) {
     throw new AuthError("This email is not authorized for admin bootstrap.", 403);
   }
+  const passwordHash = hashPassword(input.password);
+  const userId = await db.$transaction(async (tx) => {
+    // Serialize concurrent attempts so two requests cannot both claim first-admin status.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(736290184112)`;
+    const existingAdmin = await tx.user.findFirst({
+      where: { role: { in: ["admin", "super_admin"] } },
+      select: { id: true },
+    });
+    if (existingAdmin) {
+      throw new AuthError("Administrator setup is already complete. Sign in instead.", 409);
+    }
 
-  // First-time-only: no existing admin/super_admin.
-  const existingAdmin = await db.user.findFirst({
-    where: { role: { in: ["admin", "super_admin"] } },
-  });
-  if (existingAdmin) {
-    throw new AuthError("An administrator already exists. Use the admin console to promote others.", 409);
-  }
+    const existingUser = await tx.user.findUnique({ where: { email: normalized } });
+    if (existingUser) {
+      if (existingUser.status !== "active") throw new AuthError("This account is not active.", 403);
+      if (existingUser.passwordHash && !verifyPassword(input.password, existingUser.passwordHash)) {
+        throw new AuthError("That email already has an account. Enter its current password to continue.", 401);
+      }
+      const updated = await tx.user.update({
+        where: { id: existingUser.id },
+        data: {
+          name: input.name.trim(),
+          passwordHash,
+          role: "super_admin",
+          accounts: existingUser.passwordHash ? undefined : {
+            create: { provider: "credentials", providerAccountId: normalized },
+          },
+        },
+      });
+      return updated.id;
+    }
 
-  const user = await db.user.findUnique({ where: { email: normalized } });
-  if (!user) {
-    throw new AuthError("No account exists for this email. Register first, then bootstrap.", 404);
-  }
-  if (user.status !== "active") {
-    throw new AuthError("This account is not active.", 403);
-  }
-
-  await db.user.update({ where: { id: user.id }, data: { role: "super_admin" } });
+    const created = await tx.user.create({
+      data: {
+        email: normalized,
+        name: input.name.trim(),
+        passwordHash,
+        role: "super_admin",
+        status: "active",
+        accounts: { create: { provider: "credentials", providerAccountId: normalized } },
+        profile: { create: { onboarded: false } },
+        preferences: { create: {} },
+      },
+    });
+    return created.id;
+  }, { isolationLevel: "Serializable" });
   await audit({
-    actorUserId: user.id,
+    actorUserId: userId,
     action: "admin.bootstrap",
     resourceType: "user",
-    resourceId: user.id,
+    resourceId: userId,
     metadata: { email: normalized, role: "super_admin" },
   });
-  return { promoted: true, userId: user.id };
+  return { userId };
+}
+
+export async function adminBootstrapAvailable(): Promise<boolean> {
+  if (bootstrapAllowlist().length === 0) return false;
+  return (await db.user.count({ where: { role: { in: ["admin", "super_admin"] } } })) === 0;
 }
 
 // ---------------------------------------------------------------------------

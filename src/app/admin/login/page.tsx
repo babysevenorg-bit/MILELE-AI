@@ -21,6 +21,13 @@ export default function AdminLoginPage() {
   const [totpCode, setTotpCode] = React.useState("");
   const [mfaRequired, setMfaRequired] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
+  const [setupAvailable, setSetupAvailable] = React.useState(false);
+
+  React.useEffect(() => {
+    adminApi.get<{ available: boolean }>("/api/v1/admin/bootstrap")
+      .then((result) => setSetupAvailable(result.available))
+      .catch(() => setSetupAvailable(false));
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -138,6 +145,11 @@ export default function AdminLoginPage() {
           <p className="text-center text-xs text-muted-foreground">
             Restricted area. All access is logged and audited.
           </p>
+          {setupAvailable && (
+            <p className="text-center text-sm text-muted-foreground">
+              First time here? <a href="/admin/setup" className="font-medium text-brand-violet hover:underline">Set up the first admin</a>
+            </p>
+          )}
         </form>
 
         <div className="mt-6 flex justify-center">
